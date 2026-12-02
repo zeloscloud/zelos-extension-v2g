@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 #: `advanced` settings and their defaults. Everything here is global.
 ADVANCED_DEFAULTS: dict[str, Any] = {
+    "remote_devices": [],
     "prefix": DEFAULT_PREFIX,
     "promiscuous": True,
     "demo": False,
@@ -118,7 +119,8 @@ def _install_replay_shutdown() -> None:
 def run_sessions(
     configs: list[InterfaceConfig], prefix: str, *, promiscuous: bool, v2g: V2gConfig
 ) -> None:
-    """Start every live session, wait for shutdown, then stop them together.
+    """Start every live session, local and remote, wait for shutdown, then stop
+    them together.
 
     One interface that fails to open fails the whole start: the ones already
     open are stopped on the way out. A capture that ends while running is one
@@ -147,7 +149,7 @@ def run_sessions(
                 if session.name in ended or not (reason := session.failure()):
                     continue
                 ended.add(session.name)
-                message = f"Capture on {session.config.interface} ended: {reason}"
+                message = f"Capture on {session.config.label} ended: {reason}"
                 if len(ended) == len(started):
                     # Nothing left to capture: the caller logs this and exits non-zero.
                     raise RuntimeError(f"{message}. Capture has stopped on all interfaces.")
@@ -211,6 +213,7 @@ def run_app_mode(demo_flag: bool, file: Path | None) -> None:
             title
             for title, value in (
                 ("Interfaces", config.get("interfaces")),
+                ("Remote Devices", advanced.get("remote_devices")),
                 ("TLS Key Log File", config.get("tls_keylog")),
                 ("Replay PCAP File", replay),
             )
@@ -230,10 +233,10 @@ def run_app_mode(demo_flag: bool, file: Path | None) -> None:
             _fail(str(exc))
     if not replay and not interfaces:
         _fail(
-            "Nothing to do: no interfaces are configured and no replay file is set. "
-            "Add an interface (run the 'List Interfaces' action to see what this "
-            "machine has), set 'Replay PCAP File' to decode a capture instead, or "
-            "turn on 'Demo' under Advanced."
+            "Nothing to do: no interfaces or remote devices are configured and no replay "
+            "file is set. Add an interface (run the 'List Interfaces' action to see what "
+            "this machine has), add a remote device under Advanced, set 'Replay PCAP File' "
+            "to decode a capture instead, or turn on 'Demo' under Advanced."
         )
 
     output_file = resolve_output_file(file)
@@ -277,7 +280,7 @@ def run_app_mode(demo_flag: bool, file: Path | None) -> None:
         # crash, so this message is the fix.
         logger.error("%s\n\n%s", exc, exc.remediation)
         sys.exit(1)
-    except (ValueError, RuntimeError) as exc:
-        # A typo'd interface (ValueError) or a native capture failure
-        # (RuntimeError): one legible line.
+    except (ValueError, RuntimeError, PermissionError) as exc:
+        # A typo'd interface (ValueError), a native capture failure (RuntimeError)
+        # or a remote host's refusal (PermissionError): the reason as raised.
         _fail(str(exc))

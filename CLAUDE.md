@@ -10,7 +10,7 @@ this extension is the configuration, actions and CLI around it.
 |------|------|
 | `main.py` | Entry point: app mode (no subcommand) and the CLI group. Re-exports `ACTION_PREFIX`. |
 | `decode.py` | The one seam onto the V2G decoder: `V2gConfig.kwargs()`, the counter names, `require()`. |
-| `capture.py` | `trace_layout`, `parse_interfaces`, `CaptureSession`, `make_decoder`, `replay_pcap`, permission probe and remediation text. |
+| `capture.py` | `trace_layout`, `parse_interfaces` (local and remote), `CaptureSession`, `make_decoder`, `replay_pcap`, permission probe and remediation text. |
 | `converter.py` | `convert_pcap`: capture file to `.trz`, own namespace, no agent. |
 | `actions.py` | The `V2G/*` actions, all read-only free functions. |
 | `cli/app.py` | App mode from `config.json`: validate, `init_sdk`, replay or live sessions. |
@@ -26,8 +26,11 @@ this extension is the configuration, actions and CLI around it.
   event-name prefix. Live capture, replay and conversion all call it; nothing else builds a name.
 - **One set of decoder keywords.** `decode.V2gConfig.kwargs()` is the only place `v2g` and
   `tls_keylog` are spelled.
-- **Live rows never pass through this process.** `PacketCapture` supervises the capture helper,
+- **Local live rows never pass through this process.** `PacketCapture` supervises the capture helper,
   which streams to the agent itself. `--file` under `capture` records only the extension's log.
+- **Remote devices decode here.** `advanced.remote_devices` is `zelos-packet`'s section: its schema
+  is copied into `config.schema.json` (a test holds them equal) and parsed by `parse_remote_devices`.
+  Each remote interface is an `SshPacketCapture` writing into the live source in this process.
 - **Start policy.** Any interface that fails to open fails the whole start with one ERROR line;
   the supervisor does not restart, so that line is the user's whole experience.
 - **No capture filter.** The agent's own traffic is excluded by the package default. The decoder

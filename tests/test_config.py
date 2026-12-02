@@ -21,12 +21,17 @@ def load(tmp_path: Path, raw: dict) -> dict:
     return load_config(config_path=config_file, schema_path=SCHEMA_PATH)
 
 
+def device(host: str = "edge-1", *interfaces: dict) -> dict:
+    return {"remote_host": host, "interfaces": list(interfaces) or [{"interface": "eth0"}]}
+
+
 class TestSchema:
     def test_empty_config_gets_the_defaults_app_mode_assumes(self, tmp_path: Path):
         config = load(tmp_path, {})
         assert config["interfaces"] == []
         assert config["advanced"] == ADVANCED_DEFAULTS
         assert ADVANCED_DEFAULTS == {
+            "remote_devices": [],
             "prefix": "V2G",
             "promiscuous": True,
             "demo": False,
@@ -68,6 +73,40 @@ class TestParse:
     def test_duplicate_names_are_a_hard_error(self):
         with pytest.raises(ConfigError, match="Duplicate interface name"):
             parse_interfaces({"interfaces": [{"interface": "eth0.1"}, {"interface": "eth0:1"}]})
+
+    def test_remote_devices_alone_are_a_capture_named_by_the_local_rule(self):
+        [remote] = parse_interfaces({"advanced": {"remote_devices": [device("10.0.0.7")]}})
+        assert (remote.label, remote.name) == ("10.0.0.7:eth0", "10_0_0_7-eth0")
+        assert remote.remote.capture_kwargs()["host"] == "10.0.0.7"
+
+    def test_names_are_unique_across_local_and_every_host(self):
+        local = [{"interface": "eth0"}]
+        configs = parse_interfaces(
+            {"interfaces": local, "advanced": {"remote_devices": [device(), device("edge-2")]}}
+        )
+        assert [c.name for c in configs] == ["eth0", "edge-1-eth0", "edge-2-eth0"]
+        clash = device("edge-1", {"interface": "eth0", "name": "eth0"})
+        with pytest.raises(ConfigError, match="Duplicate interface name 'eth0'.*'edge-1:eth0'"):
+            parse_interfaces({"interfaces": local, "advanced": {"remote_devices": [clash]}})
+
+    @pytest.mark.parametrize(
+        ("entry", "match"),
+        [
+            ({"interfaces": [{"interface": "eth0"}]}, "missing 'remote_host'"),
+            ({"remote_host": "edge-1", "interfaces": []}, "lists no interfaces"),
+            (device("edge-1", {"interface": "eth0", "name": "log"}), "reserved"),
+        ],
+    )
+    def test_a_remote_device_that_cannot_be_captured_is_refused(self, entry: dict, match: str):
+        with pytest.raises(ConfigError, match=match):
+            parse_interfaces({"advanced": {"remote_devices": [entry]}})
+
+    def test_the_remote_devices_section_is_the_packages_own(self):
+        from zelos_packet.remote_devices import REMOTE_DEVICES_SCHEMA
+
+        advanced = json.loads(SCHEMA_PATH.read_text())["properties"]["advanced"]["properties"]
+        assert next(iter(advanced)) == "remote_devices"
+        assert advanced["remote_devices"] == REMOTE_DEVICES_SCHEMA
 
     def test_a_key_log_may_be_missing_only_for_live_capture(self, tmp_path: Path):
         missing = tmp_path / "keys.log"

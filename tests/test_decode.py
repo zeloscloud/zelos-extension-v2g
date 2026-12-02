@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from zelos_extension_v2g import actions, decode, pkg
+from zelos_extension_v2g import capture as capture_mod
 from zelos_extension_v2g.capture import CaptureSession, InterfaceConfig
 from zelos_extension_v2g.demo import DEMO_PCAP
 
@@ -40,6 +41,17 @@ class TestInstalledWheel:
         session = CaptureSession(InterfaceConfig("lo", "lo"), "V2G")
         accepted = inspect.signature(zelos_packet.PacketCapture).parameters
         assert [k for k in session.capture_kwargs() if k not in accepted] == []
+
+    def test_remote_keywords_bind_to_the_installed_wheel(self, monkeypatch):
+        import zelos_packet
+        from zelos_packet.remote_devices import RemoteInterface
+
+        monkeypatch.setattr(capture_mod, "make_trace_source", lambda name: name)
+        remote = RemoteInterface(host="edge-1", interface="eth0", name="edge-1-eth0")
+        session = CaptureSession(InterfaceConfig("eth0", "edge-1-eth0", remote), "V2G")
+        inspect.signature(zelos_packet.SshPacketCapture).bind(**session.ssh_kwargs())
+        fields = zelos_packet.SshCaptureStats.__dataclass_fields__
+        assert [f for f in capture_mod.SSH_STATS_FIELDS if f not in fields] == []
 
     def test_the_demo_converts_to_a_whole_session(self, tmp_path: Path):
         pcap = Path(shutil.copy(DEMO_PCAP, tmp_path / DEMO_PCAP.name))
