@@ -3,7 +3,7 @@
   "type": "object",
   "additionalProperties": false,
   "title": "V2G Configuration",
-  "description": "Pick the network interfaces on the charging link, save, then start. SLAC, SDP and every V2G message between the vehicle and the charger appear as they cross the link. Live capture needs a one-time grant on the machine running the agent; a start without it stops with the command to run in the log. Decoding a pcap file needs no privileges at all. No charging link at hand: turn on Demo under Advanced.",
+  "description": "Pick the network interfaces on the charging link, save, then start. SLAC, SDP and every V2G message between the vehicle and the charger appear as they cross the link. Interfaces are on the machine running the agent; Remote Devices (Linux hosts reached over SSH) are under Advanced. Live capture needs a one-time grant on the machine running the agent; a start without it stops with the command to run in the log. Decoding a pcap file needs no privileges at all. No charging link at hand: turn on Demo under Advanced.",
   "ui:options": {
     "autoconfig": "V2G/auto_config"
   },
@@ -49,13 +49,109 @@
     "advanced": {
       "type": "object",
       "title": "Advanced",
-      "description": "Settings that apply to every interface, replaying a capture file instead, and the demo.",
+      "description": "Remote devices, settings that apply to every interface, replaying a capture file instead, and the demo. With Replay PCAP File or Demo, Remote Devices are ignored; Promiscuous Mode applies to this machine's interfaces.",
       "ui:options": {
         "collapsed": true
       },
       "additionalProperties": false,
       "default": {},
       "properties": {
+        "remote_devices": {
+          "type": "array",
+          "title": "Remote Devices",
+          "description": "Linux hosts to capture on over SSH, one entry per host with the interfaces to capture there, in parallel with the Interfaces above. The capture runs on the host with its own tcpdump and decodes here: nothing is installed there, and this machine needs only an ssh client and key or agent authentication. Rows carry the remote kernel's timestamps.",
+          "items": {
+            "title": "Remote Device",
+            "type": "object",
+            "properties": {
+              "remote_host": {
+                "type": "string",
+                "title": "Remote Host",
+                "description": "Hostname or IP of the Linux host to capture on, reached over SSH (may be a ~/.ssh/config alias)."
+              },
+              "interfaces": {
+                "type": "array",
+                "title": "Interfaces",
+                "description": "Interfaces of this host to capture, in parallel. Each is its own capture and its own SSH session.",
+                "minItems": 1,
+                "items": {
+                  "title": "Interface",
+                  "type": "object",
+                  "properties": {
+                    "interface": {
+                      "type": "string",
+                      "title": "Interface",
+                      "description": "Interface name on the remote host (eth0, enp3s0, can0, ...). 'any' is not supported.",
+                      "ui:placeholder": "eth0"
+                    },
+                    "name": {
+                      "type": "string",
+                      "title": "Name",
+                      "description": "Names this capture's branch in the signal tree. Defaults to <host>-<interface>. Dots, colons, '@' and '/' are replaced with '_' because they are catalog path separators. Every capture shares the one 'Packet' source, so each name must be unique across Interfaces and every Remote Device.",
+                      "ui:placeholder": "defaults to <host>-<interface>"
+                    },
+                    "filter": {
+                      "type": "string",
+                      "title": "Capture Filter",
+                      "description": "Optional. A pcap filter expression (for example 'udp port 30490' or 'not port 443'), applied on the remote host so only matching packets cross the link. The SSH session carrying the capture is always excluded.",
+                      "ui:placeholder": "all packets"
+                    }
+                  },
+                  "required": [
+                    "interface"
+                  ]
+                },
+                "default": []
+              },
+              "sudo": {
+                "type": "boolean",
+                "title": "Use sudo",
+                "description": "Run the remote captures under sudo. Needs passwordless sudo for the SSH user on the host. Leave off when that user can already capture.",
+                "default": false,
+                "ui:widget": "toggle"
+              },
+              "ssh_user": {
+                "type": "string",
+                "title": "SSH User",
+                "description": "Username for the SSH connection (optional; falls back to your ssh config / current user)"
+              },
+              "ssh_port": {
+                "type": "integer",
+                "title": "SSH Port",
+                "description": "TCP port for the SSH connection",
+                "minimum": 1,
+                "maximum": 65535,
+                "default": 22
+              },
+              "ssh_key_path": {
+                "type": "string",
+                "title": "SSH Key File",
+                "description": "Path to a private key file for SSH authentication (optional)",
+                "ui:widget": "file-picker"
+              },
+              "ssh_host_key_policy": {
+                "type": "string",
+                "title": "SSH Host Key Policy",
+                "description": "How to treat the remote host's SSH host key. 'auto' trusts whatever key the host presents and records nothing, so a reimaged host (which comes back with a new key) reconnects with no manual step. 'strict' uses your own ~/.ssh/known_hosts: an unknown or changed key is reported and the capture does not start.",
+                "enum": [
+                  "auto",
+                  "strict"
+                ],
+                "default": "auto"
+              },
+              "ssh_extra_opts": {
+                "type": "string",
+                "title": "SSH Extra Options",
+                "description": "Additional ssh command-line options, space-separated (e.g. -J bastion). Placed before the options above; ssh honors the first -o it sees, so these win over the settings above."
+              }
+            },
+            "required": [
+              "remote_host",
+              "interfaces"
+            ]
+          },
+          "default": []
+        },
         "prefix": {
           "type": "string",
           "title": "Prefix",
