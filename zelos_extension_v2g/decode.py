@@ -125,13 +125,20 @@ def require() -> None:
 
 def health(rows: list[dict[str, Any]]) -> dict[str, str]:
     """`status`, and a `message` unless it is success, for counter rows: error
-    when a capture has ended, warning when a `PROBLEMS` counter is non-zero."""
+    when a capture has ended, warning when a remote link is down or a
+    `PROBLEMS` counter is non-zero."""
     ended = [str(r["name"]) for r in rows if not r.get("running", True)]
     if ended:
         return {
             "status": "error",
             "message": f"Capture ended on {', '.join(ended)}: see its 'error' and the "
             "extension log. Restart the extension to capture again.",
+        }
+    down = [str(r["name"]) for r in rows if r.get("connected") is False]
+    if down:
+        return {
+            "status": "warning",
+            "message": f"Remote link down on {', '.join(down)}: not capturing, reconnecting.",
         }
     bad = [f"{r['name']} {k}={r[k]}" for r in rows for k in PROBLEMS if r.get(k)]
     if bad:

@@ -84,6 +84,9 @@ def test_a_remote_capture_reports_its_own_counters(fake_packet):
         )
         # Unknown, not zero, and no warning for it.
         assert status["kernel_drops"] is None and result["status"] == "success"
+        session._capture.connected = False
+        result = actions.get_status()
+        assert result["status"] == "warning" and "edge-1-eth0" in result["message"]
     finally:
         actions.CAPTURES.clear()
         session.stop()

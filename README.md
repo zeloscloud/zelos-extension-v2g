@@ -89,8 +89,8 @@ zelos extensions start zeloscloud.zelos-extension-v2g --config '{"advanced": {"r
 - authentication is by key or SSH agent
 - the SSH user must be able to capture: either directly, or with **Use sudo** and passwordless sudo
 - each interface is a branch under **V2G**, named `<host>-<interface>` unless you name it
-- rows carry the remote kernel's timestamps; a lost link reconnects on its own and the capture resumes from there
-- **TLS Key Log File** is read on the machine running the agent, once, when a remote capture starts
+- rows carry the remote kernel's timestamps; a lost link reconnects on its own and the capture resumes from there; `get_status` warns while it is down
+- **TLS Key Log File** is a file on the machine running the agent, followed as it grows, as for a local interface
 
 ## Granting capture rights
 
@@ -114,7 +114,7 @@ A failed start says the same in the extension log. `V2G/check_permissions` repor
 | --- | --- | --- |
 | `interfaces[].interface` | | NIC that sees the charging link, on the machine running the agent |
 | `interfaces[].name` | interface name | Names this interface's branch in the tree |
-| `advanced.remote_devices[].remote_host` | | Linux host to capture on: hostname, IP or `~/.ssh/config` alias |
+| `advanced.remote_devices[].remote_host` | | Linux host to capture on: hostname, IPv4 address or `~/.ssh/config` alias |
 | `advanced.remote_devices[].interfaces[].interface` | | NIC on that host that sees the charging link |
 | `advanced.remote_devices[].interfaces[].name` | `<host>-<interface>` | Names this interface's branch in the tree |
 | `advanced.remote_devices[].interfaces[].filter` | | pcap filter applied on the host; leave empty to decode everything on the link |
