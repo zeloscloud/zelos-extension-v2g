@@ -85,6 +85,71 @@ class FakeCapture:
         return FakeMetrics(v2g_messages=8, v2g_decoded=8, v2g_tls_connections=1)
 
 
+class FakeSshCapture:
+    """The real ``SshPacketCapture`` signature, spelled out for the same reason.
+    Never runs ssh."""
+
+    instances: list[FakeSshCapture] = []
+    is_active = True
+    error = None
+    metrics = FakeCapture.metrics
+
+    def __init__(
+        self,
+        host,
+        interface,
+        *,
+        ssh_user=None,
+        ssh_port=22,
+        ssh_key_path=None,
+        ssh_host_key_policy="auto",
+        ssh_extra_opts=None,
+        sudo=False,
+        filter=None,
+        snaplen=0,
+        stats_interval=1.0,
+        source_name="Packet",
+        name=None,
+        log_frames=True,
+        stored_frame_bytes=256,
+        source=None,
+        someip_sd_port=None,
+        someip_ports=None,
+        doip_port=None,
+        arxml=None,
+        signal_source=None,
+        pdu_source=None,
+        goose=False,
+        scl=None,
+        v2g=False,
+        tls_keylog=None,
+    ):
+        self.kwargs = {k: v for k, v in locals().items() if k != "self"}
+        self.started = self.stopped = False
+        FakeSshCapture.instances.append(self)
+
+    def start(self) -> None:
+        if self.kwargs["host"] == "refused":
+            raise PermissionError("ssh capture refused:eth0 did not start: sudo was refused")
+        if self.kwargs["interface"] == "nope0":
+            raise InterfaceNotFoundError(
+                "ssh capture edge-1:nope0 did not start: edge-1 has no interface nope0; "
+                "it has: eth0, lo"
+            )
+        self.started = True
+
+    def stop(self) -> None:
+        self.stopped = True
+
+    connected = True
+
+    def stats(self) -> SimpleNamespace:
+        return SimpleNamespace(
+            packets_read=7, bytes_read=700, packets_truncated=0, kernel_packets=None,
+            kernel_drops=None, reconnects=1, connected=self.connected,
+        )  # fmt: skip
+
+
 class FakeDecoder:
     """The real ``PacketDecoder`` signature, spelled out for the same reason."""
 
@@ -140,6 +205,7 @@ FAKE_REMEDIATION = "fake native remediation: do the thing"
 def make_fake_module() -> SimpleNamespace:
     return SimpleNamespace(
         PacketCapture=FakeCapture,
+        SshPacketCapture=FakeSshCapture,
         PacketDecoder=FakeDecoder,
         Metrics=FakeMetrics,
         list_interfaces=lambda: [
@@ -160,6 +226,7 @@ def fake_packet(monkeypatch) -> SimpleNamespace:
     from zelos_extension_v2g import capture as capture_mod
 
     FakeCapture.instances.clear()
+    FakeSshCapture.instances.clear()
     FakeDecoder.instances.clear()
     module = make_fake_module()
     monkeypatch.setattr(pkg, "module", lambda: module)

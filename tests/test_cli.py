@@ -12,7 +12,14 @@ from zelos_extension_v2g.cli import app
 from zelos_extension_v2g.converter import resolve_output
 from zelos_extension_v2g.demo import DEMO_PCAP
 
-from .conftest import FILES, SCHEMA_PATH, FakeCapture, FakeDecoder
+from .conftest import (
+    FAKE_REMEDIATION,
+    FILES,
+    SCHEMA_PATH,
+    FakeCapture,
+    FakeDecoder,
+    FakeSshCapture,
+)
 
 
 @pytest.fixture
@@ -85,6 +92,42 @@ class TestAppMode:
             assert capture.kwargs["filter"] is None
             assert capture.kwargs["exclude_agent_addrs"] is None
             assert capture.started and capture.stopped
+
+    def test_a_remote_device_captures_beside_a_local_interface(self, app_config, tmp_path: Path):
+        keys = tmp_path / "keys.log"
+        host = {"remote_host": "edge-1", "sudo": True, "interfaces": [{"interface": "eth0"}]}
+        app_config.update(
+            interfaces=[{"interface": "en0"}],
+            tls_keylog=str(keys),
+            advanced={"prefix": "Bench", "remote_devices": [host]},
+        )
+        app.run_app_mode(False, None)
+        [local], [remote] = FakeCapture.instances, FakeSshCapture.instances
+        assert local.started and local.stopped and remote.started and remote.stopped
+        kwargs = remote.kwargs
+        assert (kwargs["host"], kwargs["interface"], kwargs["sudo"]) == ("edge-1", "eth0", True)
+        # Decoded in this process, into the prefix source, with the local capture's V2G settings.
+        assert (kwargs["source"].name, kwargs["name"]) == ("Bench", "edge-1-eth0")
+        assert (kwargs["v2g"], kwargs["tls_keylog"]) == (True, str(keys.resolve()))
+
+    @pytest.mark.parametrize(
+        ("host", "interface", "reason"),
+        [
+            ("refused", "eth0", "sudo was refused"),
+            ("edge-1", "nope0", "edge-1 has no interface nope0; it has: eth0, lo"),
+        ],
+    )
+    def test_a_remote_start_failure_is_the_librarys_own_text(
+        self, app_config, caplog, host, interface, reason
+    ):
+        device = {"remote_host": host, "interfaces": [{"interface": interface}]}
+        app_config.update(interfaces=[{"interface": "en0"}], advanced={"remote_devices": [device]})
+        with pytest.raises(SystemExit, match="1"):
+            app.run_app_mode(False, None)
+        assert reason in caplog.text
+        # The local grant and the local interface list do not apply.
+        assert FAKE_REMEDIATION not in caplog.text and "on this machine" not in caplog.text
+        assert FakeCapture.instances[0].stopped
 
     def test_one_interface_failing_fails_the_whole_start(self, app_config, caplog):
         app_config["interfaces"] = [{"interface": "en0"}, {"interface": "nope0"}]

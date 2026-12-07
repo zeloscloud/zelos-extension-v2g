@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from zelos_packet.remote_devices import RemoteInterface
 from zelos_sdk.actions import ActionsRegistry
 
 from zelos_extension_v2g import actions
@@ -62,6 +63,30 @@ def test_status_says_when_a_capture_dropped_frames_or_ended(fake_packet, monkeyp
         assert session.failure() == "helper killed"
         result = actions.get_status()
         assert result["status"] == "error" and "en0" in result["message"]
+    finally:
+        actions.CAPTURES.clear()
+        session.stop()
+
+
+def test_a_remote_capture_reports_its_own_counters(fake_packet):
+    remote = RemoteInterface(host="edge-1", interface="eth0", name="edge-1-eth0")
+    session = CaptureSession(InterfaceConfig("eth0", "edge-1-eth0", remote), "V2G")
+    session.start()
+    actions.CAPTURES.clear()
+    actions.CAPTURES[session.name] = session
+    try:
+        result = actions.get_status()
+        [status] = result["interfaces"]
+        assert (status["remote_host"], status["reconnects"], status["v2g_decoded"]) == (
+            "edge-1",
+            1,
+            8,
+        )
+        # Unknown, not zero, and no warning for it.
+        assert status["kernel_drops"] is None and result["status"] == "success"
+        session._capture.connected = False
+        result = actions.get_status()
+        assert result["status"] == "warning" and "edge-1-eth0" in result["message"]
     finally:
         actions.CAPTURES.clear()
         session.stop()

@@ -133,7 +133,8 @@ def check_permissions(interface: str = "") -> dict[str, Any]:
 @action(
     "Get Status",
     "Every running interface's read-loop counters (packets_read, kernel_drops, "
-    "decode_stall_ms) and V2G decoder counters: v2g_slac_frames, v2g_sdp_frames, "
+    "decode_stall_ms; a remote device's interface reports remote_host, reconnects "
+    "and connected) and V2G decoder counters: v2g_slac_frames, v2g_sdp_frames, "
     "v2g_messages, v2g_decoded, v2g_undecoded, v2g_framing_errors, v2g_tcp_gaps, and "
     "for sessions under TLS v2g_tls_connections, v2g_tls_decrypted, "
     "v2g_tls_secrets_seen, v2g_tls_no_secret, v2g_tls_no_handshake, "
@@ -155,8 +156,8 @@ def get_status() -> dict[str, Any]:
     if not CAPTURES:
         return {
             "status": "warning",
-            "message": "No live captures are running. Configure an interface and start "
-            "the extension.",
+            "message": "No live captures are running. Configure an interface or a remote "
+            "device and start the extension.",
             "interfaces": [],
         }
     rows = [CAPTURES[k].status() for k in sorted(CAPTURES)]

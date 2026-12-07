@@ -77,9 +77,24 @@ A charger or vehicle under test can disclose its TLS session secrets, as test sy
 
 Secrets are used in memory to derive keys and never appear in a decoded row, counter or log line. The raw `packets` rows are the capture as captured: when an endpoint discloses secrets on the link, those datagrams are in `packets` like any other frame. Treat a trace of such a link as you would the key log itself.
 
+## Remote devices
+
+To capture on a Linux host over SSH, add it under **Advanced → Remote Devices**, alone or beside local interfaces:
+
+```bash
+zelos extensions start zeloscloud.zelos-extension-v2g --config '{"advanced": {"remote_devices": [{"remote_host": "edge-1", "sudo": true, "interfaces": [{"interface": "eth0"}]}]}}'
+```
+
+- the host captures with its own standard capture tool, and the machine running the agent needs an SSH client
+- authentication is by key or SSH agent
+- the SSH user must be able to capture: either directly, or with **Use sudo** and passwordless sudo
+- each interface is a branch under **V2G**, named `<host>-<interface>` unless you name it
+- rows carry the remote kernel's timestamps; a lost link reconnects on its own and the capture resumes from there; `get_status` warns while it is down
+- **TLS Key Log File** is a file on the machine running the agent, followed as it grows, as for a local interface
+
 ## Granting capture rights
 
-Capturing reads raw frames, which needs one grant per machine. Decoding a file does not.
+Capturing on this machine's interfaces reads raw frames, which needs one grant per machine. Decoding a file does not.
 
 ```bash
 uv run zelos-extension-v2g check        # when denied, prints the exact command for this machine
@@ -97,16 +112,24 @@ A failed start says the same in the extension log. `V2G/check_permissions` repor
 
 | Setting | Default | |
 | --- | --- | --- |
-| `interfaces[].interface` | | NIC that sees the charging link |
+| `interfaces[].interface` | | NIC that sees the charging link, on the machine running the agent |
 | `interfaces[].name` | interface name | Names this interface's branch in the tree |
+| `advanced.remote_devices[].remote_host` | | Linux host to capture on: hostname, IPv4 address or `~/.ssh/config` alias |
+| `advanced.remote_devices[].interfaces[].interface` | | NIC on that host that sees the charging link |
+| `advanced.remote_devices[].interfaces[].name` | `<host>-<interface>` | Names this interface's branch in the tree |
+| `advanced.remote_devices[].interfaces[].filter` | | pcap filter applied on the host; leave empty to decode everything on the link |
+| `advanced.remote_devices[].sudo` | `false` | Run the host's captures under sudo (passwordless) |
+| `advanced.remote_devices[].ssh_user`, `ssh_port`, `ssh_key_path` | SSH's own; `22` | How to log in |
+| `advanced.remote_devices[].ssh_host_key_policy` | `auto` | `auto` accepts the host's key and records nothing; `strict` uses `~/.ssh/known_hosts` |
+| `advanced.remote_devices[].ssh_extra_opts` | | Extra SSH options, e.g. `-J bastion` |
 | `tls_keylog` | | Key log file with the TLS session secrets, for live capture and replay |
 | `advanced.prefix` | `V2G` | Trace source the rows land under |
-| `advanced.promiscuous` | `true` | Receive frames addressed to other stations, as a tap or bridge needs |
-| `advanced.replay_pcap` | | Decode this `.pcap`/`.pcapng` (plain or `.gz`/`.zst`) instead of capturing; plays once, then exits. `interfaces` is ignored |
-| `advanced.demo` | `false` | Play the bundled session on a loop until stopped. `interfaces`, `tls_keylog` and `advanced.replay_pcap` are ignored |
+| `advanced.promiscuous` | `true` | Receive frames addressed to other stations, as a tap or bridge needs. This machine's interfaces only |
+| `advanced.replay_pcap` | | Decode this `.pcap`/`.pcapng` (plain or `.gz`/`.zst`) instead of capturing; plays once, then exits. `interfaces` and `advanced.remote_devices` are ignored |
+| `advanced.demo` | `false` | Play the bundled session on a loop until stopped. `interfaces`, `advanced.remote_devices`, `tls_keylog` and `advanced.replay_pcap` are ignored |
 | `advanced.log_level` | `INFO` | |
 
-If any configured interface cannot be opened, the start fails with the reason in the log.
+If any configured interface, local or remote, cannot be opened, the start fails with the reason in the log.
 
 ## Actions
 
