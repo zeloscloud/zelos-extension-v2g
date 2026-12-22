@@ -43,8 +43,22 @@
     "tls_keylog": {
       "type": "string",
       "title": "TLS Key Log File",
-      "description": "Optional. A key log file (NSS key log format) that the charger or vehicle under test writes its TLS session secrets to. Sessions under TLS whose secrets it holds are decoded like cleartext ones. A live capture follows the file as it grows, so it may be created after the start. Applies to live capture and to Replay PCAP File. Secrets the endpoint sends on the link itself need no file.",
+      "description": "Optional. A key log file (NSS key log format) that the charger or vehicle under test writes its TLS session secrets to. Sessions under TLS whose secrets it holds are decoded like cleartext ones. A live capture follows the file as it grows, so it may be created after the start. Applies to live capture and to Replay PCAP File; the Convert form opens with it. Secrets the endpoint sends on the link itself need no file.",
       "ui:widget": "file-picker"
+    },
+    "can_databases": {
+      "type": "array",
+      "title": "CAN Databases (.dbc, .arxml)",
+      "description": "Optional. CAN database files, DBC and AUTOSAR ARXML, for the CAN frames in a capture. Decoded signals land under the CAN Prefix source at '<CAN prefix>/<interface>/<Message>', beside the raw frames at '<CAN prefix>/<interface>/Frame'. Order is precedence: a later file wins a message an earlier one defines differently. Applies to live capture, Replay PCAP File and conversion. Leave empty for raw frames only.",
+      "items": {
+        "type": "string",
+        "ui:widget": "file-picker",
+        "ui:options": {
+          "accept": ".dbc,.arxml"
+        }
+      },
+      "default": [],
+      "ui:orderable": true
     },
     "advanced": {
       "type": "object",
@@ -160,6 +174,20 @@
           "default": "V2G",
           "ui:placeholder": "V2G"
         },
+        "can_prefix": {
+          "type": "string",
+          "title": "CAN Prefix",
+          "description": "Trace source the CAN frames of a capture land under: '<CAN prefix>/<interface>/Frame', '<CAN prefix>/<interface>/<Message>'. Must differ from Prefix. Applies to live capture, Replay PCAP File and conversion.",
+          "minLength": 1,
+          "default": "CAN",
+          "ui:placeholder": "CAN"
+        },
+        "can_cluster": {
+          "type": "string",
+          "title": "ARXML CAN Cluster",
+          "description": "The CAN cluster of the ARXML files in CAN Databases, by short-name. Required when they describe more than one CAN cluster. Ignored without an .arxml file. Applies to live capture, Replay PCAP File and conversion.",
+          "ui:placeholder": "the only CAN cluster"
+        },
         "promiscuous": {
           "type": "boolean",
           "title": "Promiscuous Mode",
@@ -178,7 +206,7 @@
         "demo": {
           "type": "boolean",
           "title": "Demo",
-          "description": "Play the bundled DC charging session on a loop until stopped, to try the extension without a charging link. Needs no privileges. When on, Interfaces, TLS Key Log File and Replay PCAP File are ignored.",
+          "description": "Play the bundled DC charging session on a loop until stopped, to try the extension without a charging link. Needs no privileges. When on, Interfaces, TLS Key Log File, CAN Databases and Replay PCAP File are ignored.",
           "default": false
         },
         "log_level": {

@@ -21,6 +21,7 @@ from zelos_sdk.actions import ActionsRegistry, action
 
 from . import capture as capture_mod
 from . import decode, pkg
+from .constants import DEFAULT_CAN_PREFIX
 from .demo import DEMO_PCAP
 
 if TYPE_CHECKING:
@@ -138,10 +139,12 @@ def check_permissions(interface: str = "") -> dict[str, Any]:
     "v2g_messages, v2g_decoded, v2g_undecoded, v2g_framing_errors, v2g_tcp_gaps, and "
     "for sessions under TLS v2g_tls_connections, v2g_tls_decrypted, "
     "v2g_tls_secrets_seen, v2g_tls_no_secret, v2g_tls_no_handshake, "
-    "v2g_tls_auth_failures. kernel_drops climbing means the kernel buffer is too "
-    "small; v2g_tls_no_secret above zero means a TLS session's secrets were not "
-    "disclosed. status is error when a capture has ended, and warning when a loss "
-    "or decode-failure counter is above zero.",
+    "v2g_tls_auth_failures, and for CAN frames can_messages_received, "
+    "can_messages_decoded, can_unknown_messages, can_decode_errors. kernel_drops "
+    "climbing means the kernel buffer is too small; v2g_tls_no_secret above zero "
+    "means a TLS session's secrets were not disclosed. status is error when a "
+    "capture has ended, and warning when a loss or decode-failure counter is above "
+    "zero.",
     hidden=True,
     read_only=True,
 )
@@ -164,12 +167,49 @@ def get_status() -> dict[str, Any]:
     return {**decode.health(rows), "interfaces": rows}
 
 
+def _saved() -> dict[str, Any]:
+    """The saved configuration's decode settings; empty values without one.
+
+    Config is at-rest state: it is written on Start and persists across stop, so
+    this resolves whether or not the extension is running. It is applied in the
+    action body rather than as a schema default because the inventory is dumped
+    at package time, before any config exists.
+    """
+    try:
+        from zelos_sdk.extensions import load_config
+
+        config = load_config() or {}
+    except Exception:  # a schema mismatch is not an error here
+        config = {}
+    advanced = config.get("advanced") or {}
+    return {
+        "database_files": [str(path) for path in config.get("can_databases") or [] if path],
+        "cluster": str(advanced.get("can_cluster") or ""),
+        "tls_keylog": str(config.get("tls_keylog") or ""),
+        "can_prefix": str(advanced.get("can_prefix") or DEFAULT_CAN_PREFIX),
+    }
+
+
+@action(
+    "Convert Defaults",
+    "The convert form's starting values: the saved CAN databases, ARXML cluster and TLS key log.",
+    standalone=True,
+    hidden=True,
+    read_only=True,
+)
+@action.text("input_file", title="Capture file", required=False, default="")
+def convert_defaults(input_file: str = "") -> dict[str, Any]:
+    saved = _saved()
+    return {key: saved[key] for key in ("database_files", "cluster", "tls_keylog")}
+
+
 @action(
     "Convert",
     "Convert a .pcap/.pcapng file, optionally gzip or zstd compressed, to a Zelos "
-    "trace (.trz) of its charging sessions, with the capture's own timestamps. Runs "
-    "without the extension running: no capture handle, no interface, no privileges, "
-    "and no agent.",
+    "trace (.trz) of its charging sessions and CAN frames, with the capture's own "
+    "timestamps. Without databases given, uses the saved CAN databases. Runs without "
+    "the extension running: no capture handle, no interface, no privileges, and no "
+    "agent.",
     timeout=1800.0,
     standalone=True,
     read_only=True,
@@ -197,25 +237,86 @@ def get_status() -> dict[str, Any]:
     default="",
     widget="file_path_picker",
 )
+@action.array(
+    "database_files",
+    # A blank row is skipped, not an error.
+    item={
+        "type": "text",
+        "title": "Database",
+        "widget": "file_path_picker",
+        "required": False,
+        "default": "",
+    },
+    title="CAN databases (.dbc, .arxml)",
+    description=(
+        "For the capture's CAN frames, in precedence order: a later file wins a "
+        "message an earlier one defines differently. Empty: the CAN databases saved "
+        "in this extension's settings; with none, only raw frames are written."
+    ),
+    required=False,
+    default=[],
+)
+@action.text(
+    "cluster",
+    title="ARXML CAN Cluster",
+    description="Required when the ARXML describes several CAN clusters. Empty: the saved one",
+    required=False,
+    default="",
+)
 @action.boolean(
     "force", title="Overwrite existing output", required=False, default=False, widget="toggle"
 )
 def convert(
-    input_file: str, output_file: str = "", tls_keylog: str = "", force: bool = False
+    input_file: str,
+    output_file: str = "",
+    tls_keylog: str = "",
+    force: bool = False,
+    database_files: list[str] | None = None,
+    cluster: str = "",
 ) -> dict[str, Any]:
     """Shares `converter.convert_pcap` with the `convert` CLI command. Failures
-    raise: a standalone action's exit status is how the caller learns it failed."""
+    raise: a standalone action's exit status is how the caller learns it failed.
+    A trace that was still written comes back with a `warning`: a capture cut
+    short, traffic lost or not decoded, or CAN frames none of which the
+    databases define."""
     from .converter import convert_pcap as _convert
-    from .converter import resolve_output
+    from .converter import is_truncated, resolve_output
 
     source = Path(input_file).expanduser()
     if not source.is_file():
         raise FileNotFoundError(f"Input file not found: {source}")
-    v2g = decode.parse_v2g(tls_keylog, must_exist=True)
+    supplied = [p for p in database_files or [] if p]
+    saved = _saved()
+    v2g = decode.parse_v2g(
+        tls_keylog,
+        must_exist=True,
+        can_prefix=saved["can_prefix"],
+        can_databases=supplied or saved["database_files"],
+        can_cluster=cluster.strip() or ("" if supplied else saved["cluster"]),
+    )
     destination = resolve_output(
         source, Path(output_file).expanduser() if output_file.strip() else None, overwrite=force
     )
-    return _convert(source, destination, v2g=v2g)
+    try:
+        result = _convert(source, destination, v2g=v2g)
+    except Exception as exc:
+        if not is_truncated(exc):
+            raise
+        return {
+            "status": "truncated",
+            "input_file": str(source),
+            "output_file": str(destination),
+            "warning": f"{source.name} is incomplete: {exc.__cause__ or exc}",
+        }
+    warnings = [result["message"]] if result["status"] == "warning" else []
+    if v2g.can_databases and result["can_messages_received"] and not result["can_messages_decoded"]:
+        warnings.append(
+            f"No CAN frame matched the databases: {result['can_messages_received']} "
+            "frames written raw only."
+        )
+    if warnings:
+        result["warning"] = " ".join(warnings)
+    return result
 
 
 @action(

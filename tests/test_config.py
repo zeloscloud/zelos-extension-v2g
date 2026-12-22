@@ -28,11 +28,12 @@ def device(host: str = "edge-1", *interfaces: dict) -> dict:
 class TestSchema:
     def test_empty_config_gets_the_defaults_app_mode_assumes(self, tmp_path: Path):
         config = load(tmp_path, {})
-        assert config["interfaces"] == []
+        assert config["interfaces"] == config["can_databases"] == []
         assert config["advanced"] == ADVANCED_DEFAULTS
         assert ADVANCED_DEFAULTS == {
             "remote_devices": [],
             "prefix": "V2G",
+            "can_prefix": "CAN",
             "promiscuous": True,
             "demo": False,
             "log_level": "INFO",
@@ -114,3 +115,15 @@ class TestParse:
         assert parse_v2g(str(missing), must_exist=False) == V2gConfig(str(missing.resolve()))
         with pytest.raises(ConfigError, match="TLS key log file not found"):
             parse_v2g(str(missing), must_exist=True)
+
+    def test_can_settings_are_checked_up_front(self, tmp_path: Path):
+        dbc = tmp_path / "bms.dbc"
+        dbc.touch()
+        parsed = parse_v2g(must_exist=False, can_prefix="Bus", can_databases=["", str(dbc)])
+        assert (parsed.can_prefix, parsed.can_databases) == ("Bus", (str(dbc.resolve()),))
+        with pytest.raises(ConfigError, match="CAN database file not found: .*nope.dbc"):
+            parse_v2g(must_exist=False, can_databases=[str(tmp_path / "nope.dbc")])
+        with pytest.raises(ConfigError, match="CAN Prefix 'Bench' is also the Prefix"):
+            parse_v2g(must_exist=False, prefix="Bench", can_prefix="Bench")
+        with pytest.raises(ConfigError, match="CAN Prefix: it must not be empty"):
+            parse_v2g(must_exist=False, can_prefix="")

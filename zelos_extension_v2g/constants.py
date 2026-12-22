@@ -7,6 +7,9 @@ import zelos_sdk
 #: Default trace source (`advanced.prefix`).
 DEFAULT_PREFIX = "V2G"
 
+#: Default trace source of a capture's CAN data (`advanced.can_prefix`).
+DEFAULT_CAN_PREFIX = "CAN"
+
 #: The extension's logs land at `<prefix>/log`, so no capture may be named `log`.
 RESERVED_NAMES = ("log",)
 

@@ -93,9 +93,10 @@ def sanitize_capture_name(raw: str) -> str:
 def trace_layout(prefix: str, capture: str) -> tuple[str, str]:
     """(trace source, event-name prefix) of one capture's rows.
 
-    Rows land at `<prefix>/<capture>/{packets,stats,slac,sdp,v2gtp,<Message>}`,
-    SocketCAN frames at `<prefix>/<capture>/can/<iface>`. Live capture, replay
-    and conversion all take their names from here: the tree has one shape.
+    Rows land at `<prefix>/<capture>/{packets,stats,slac,sdp,v2gtp,<Message>}`.
+    Live capture, replay and conversion all take their names from here: the
+    tree has one shape. CAN frames are not under it: they land on the CAN
+    source (`V2gConfig.can_prefix`) at `<interface>/{Frame,<Message>}`.
     """
     return prefix, sanitize_capture_name(capture)
 
@@ -291,18 +292,20 @@ class CaptureSession:
             "snaplen": 0,
             "promiscuous": self.promiscuous,
             "buffer_bytes": BUFFER_SIZE,
+            "can_source_name": self.v2g.can_prefix,
             **self.v2g.kwargs(),
         }
 
     def ssh_kwargs(self) -> dict[str, Any]:
         """Arguments handed to ``SshPacketCapture``. The decode runs in this
-        process, so the shared source is handed over. `promiscuous` is the
-        local capture's."""
+        process, so the shared sources are handed over and the key log and CAN
+        databases are files on this machine. `promiscuous` is the local capture's."""
         source_name, name = trace_layout(self.prefix, self.config.name)
         return {
             **self.config.remote.capture_kwargs(),
             "name": name,
             "source": make_trace_source(source_name),
+            "can_source": make_trace_source(self.v2g.can_prefix),
             **self.v2g.kwargs(),
         }
 
@@ -316,13 +319,16 @@ class CaptureSession:
             self._capture = None
             raise
         logger.info(
-            "Capturing V2G on %s over SSH into %s/%s (sudo=%s, filter=%s, tls_keylog=%s)",
+            "Capturing V2G on %s over SSH into %s/%s, CAN into %s "
+            "(sudo=%s, filter=%s, tls_keylog=%s, can_databases=%s)",
             self.config.label,
             self.prefix,
             self.name,
+            self.v2g.can_prefix,
             self.config.remote.sudo,
             self.config.remote.filter or "-",
             self.v2g.tls_keylog or "-",
+            ", ".join(self.v2g.can_databases) or "-",
         )
 
     def start(self) -> None:
@@ -349,16 +355,19 @@ class CaptureSession:
                 ) from exc
             raise
         logger.info(
-            "Capturing V2G on %s into %s/%s (promiscuous=%s, tls_keylog=%s)",
+            "Capturing V2G on %s into %s/%s, CAN into %s "
+            "(promiscuous=%s, tls_keylog=%s, can_databases=%s)",
             self.config.interface,
             kwargs["source_name"],
             kwargs["name"],
+            self.v2g.can_prefix,
             self.promiscuous,
             self.v2g.tls_keylog or "-",
+            ", ".join(self.v2g.can_databases) or "-",
         )
 
     def status(self) -> dict[str, Any]:
-        """Read-loop counters plus the V2G counters, or a not-started marker."""
+        """Read-loop counters plus the decoder counters, or a not-started marker."""
         cap = self._capture
         if cap is None:
             return {"interface": self.config.interface, "name": self.name, "running": False}
@@ -425,7 +434,8 @@ def make_decoder(
     cached: bool = True,
     v2g: V2gConfig = V2gConfig(),
 ) -> Any:
-    """A ``PacketDecoder`` emitting into `namespace` at `trace_layout(prefix, capture)`.
+    """A ``PacketDecoder`` emitting into `namespace` at `trace_layout(prefix, capture)`,
+    its CAN frames onto the `v2g.can_prefix` source.
 
     Shared by replay (global namespace, streaming to an agent) and conversion
     (its own namespace, writing a file), so the two cannot drift on naming or
@@ -436,6 +446,7 @@ def make_decoder(
     return pkg.module().PacketDecoder(
         name=name,
         source=make_trace_source(source_name, namespace, cached=cached),
+        can_source=make_trace_source(v2g.can_prefix, namespace, cached=cached),
         **v2g.kwargs(),
     )
 
@@ -457,7 +468,9 @@ def replay_pcap(
     pcap = Path(path).expanduser()
     if not pcap.exists():
         raise ConfigError(f"Capture file not found: {pcap}")
-    logger.info("Replaying %s into %s/%s", pcap, *trace_layout(prefix, name))
+    logger.info(
+        "Replaying %s into %s/%s, CAN into %s", pcap, *trace_layout(prefix, name), v2g.can_prefix
+    )
     decoder = REPLAYS[name] = make_decoder(name, prefix, v2g=v2g)
     try:
         count = decoder.convert_file(str(pcap), realtime=True)

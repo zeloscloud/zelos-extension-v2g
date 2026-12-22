@@ -7,6 +7,7 @@ See what an electric vehicle and a charger say to each other, as signals in your
 - **DIN 70121, ISO 15118-2, ISO 15118-20**: DC and AC, the protocol picked per session from its handshake
 - **TLS sessions**: decoded like cleartext ones when the charger or vehicle under test discloses its session secrets
 - **Live or from a file**: capture on a network interface, or open a `.pcap`/`.pcapng`, plain or gzip/zstd compressed
+- **CAN in the same capture**: the CAN frames of a capture decode with your DBC or ARXML, beside the charging session
 - **One timeline**: charging messages line up with your CAN, power and sensor data
 - **Demo**: a bundled DC charging session, for trying it without a charging link
 
@@ -36,7 +37,7 @@ Decoding a file instead plays it once at the capture's pace, then the extension 
 zelos extensions start zeloscloud.zelos-extension-v2g --config '{"advanced": {"replay_pcap": "session.pcapng"}}'
 ```
 
-To turn a file into a `.trz` with the capture's own timestamps, run the **Convert** action or `uv run zelos-extension-v2g convert session.pcapng`.
+To turn a file into a `.trz` with the capture's own timestamps, run the **Convert** action or `uv run zelos-extension-v2g convert session.pcapng`. The Convert form opens with your saved CAN databases, ARXML cluster and TLS key log.
 
 ## Try it without hardware
 
@@ -51,7 +52,7 @@ uv run zelos-extension-v2g --demo        # from a checkout
 
 ## What you get
 
-Everything lands under the **Prefix** source (default `V2G`), one branch per interface or file.
+The charging link lands under the **Prefix** source (default `V2G`), one branch per interface or file. CAN frames have [their own source](#can-frames).
 
 | Event | One row per | Fields |
 | --- | --- | --- |
@@ -60,13 +61,25 @@ Everything lands under the **Prefix** source (default `V2G`), one branch per int
 | `<name>/sdp` | SDP request or response | `kind`, `secc_ip`, `secc_port`, `security`, `transport` |
 | `<name>/slac` | HomePlug AV management frame | `name` (`CM_SLAC_PARM.REQ`, ...), `run_id`, sounds and attenuation, the matched EV and EVSE MAC addresses |
 | `<name>/packets`, `<name>/stats` | captured frame, capture tick | addresses, ports, protocol, length, the first bytes of the frame; capture counters |
-| `<name>/can/<iface>` | SocketCAN frame in a capture file | `arbitration_id`, `dlc`, `data`, flags |
 
 - the event time is the capture time of the frame that completed the message
 - a message several protocols share (`SessionSetupReq`, `PowerDeliveryReq`, ...) is one event; `protocol` says which sent the row
 - physical values are scaled floats with their unit; enumerations are codes with value tables
 - certificates, private keys and the SLAC network key are never recorded; `*_len` and `num_*` fields give their sizes and counts
-- CAN frames in a capture are raw rows; signal decode from a DBC is the CAN extension's
+
+## CAN frames
+
+The CAN frames of a capture land under the **CAN Prefix** source (default `CAN`), one branch per CAN interface in the capture, named after the interface, else its index. The tree is the one the CAN extension writes:
+
+| Event | One row per | Fields |
+| --- | --- | --- |
+| `CAN/<interface>/Frame` | CAN frame | `arbitration_id`, `dlc`, `data`, flags |
+| `CAN/<interface>/<Message>` | frame a database defines | the message's signals, scaled, with units and value tables |
+
+- set **CAN Databases** to your `.dbc` and `.arxml` files to get the `<Message>` events; a later file wins a message an earlier one defines differently
+- with no database, frames are written raw
+- the databases, **ARXML CAN Cluster** and **CAN Prefix** apply to live capture, replay and conversion
+- CAN frames moved here from `V2G/<name>/can/<iface>`
 
 ## TLS sessions
 
@@ -91,6 +104,7 @@ zelos extensions start zeloscloud.zelos-extension-v2g --config '{"advanced": {"r
 - each interface is a branch under **V2G**, named `<host>-<interface>` unless you name it
 - rows carry the remote kernel's timestamps; a lost link reconnects on its own and the capture resumes from there; `get_status` warns while it is down
 - **TLS Key Log File** is a file on the machine running the agent, followed as it grows, as for a local interface
+- a host's CAN frames land under the **CAN Prefix** source like a local interface's, one branch per interface name; **CAN Databases** are files on the machine running the agent
 
 ## Granting capture rights
 
@@ -123,10 +137,13 @@ A failed start says the same in the extension log. `V2G/check_permissions` repor
 | `advanced.remote_devices[].ssh_host_key_policy` | `auto` | `auto` accepts the host's key and records nothing; `strict` uses `~/.ssh/known_hosts` |
 | `advanced.remote_devices[].ssh_extra_opts` | | Extra SSH options, e.g. `-J bastion` |
 | `tls_keylog` | | Key log file with the TLS session secrets, for live capture and replay |
+| `can_databases` | | `.dbc` and `.arxml` files for the capture's CAN frames, in precedence order |
 | `advanced.prefix` | `V2G` | Trace source the rows land under |
+| `advanced.can_prefix` | `CAN` | Trace source the CAN frames and decoded CAN messages land under |
+| `advanced.can_cluster` | | CAN cluster of the `.arxml` files, when they describe several |
 | `advanced.promiscuous` | `true` | Receive frames addressed to other stations, as a tap or bridge needs. This machine's interfaces only |
 | `advanced.replay_pcap` | | Decode this `.pcap`/`.pcapng` (plain or `.gz`/`.zst`) instead of capturing; plays once, then exits. `interfaces` and `advanced.remote_devices` are ignored |
-| `advanced.demo` | `false` | Play the bundled session on a loop until stopped. `interfaces`, `advanced.remote_devices`, `tls_keylog` and `advanced.replay_pcap` are ignored |
+| `advanced.demo` | `false` | Play the bundled session on a loop until stopped. `interfaces`, `advanced.remote_devices`, `tls_keylog`, `can_databases` and `advanced.replay_pcap` are ignored |
 | `advanced.log_level` | `INFO` | |
 
 If any configured interface, local or remote, cannot be opened, the start fails with the reason in the log.
@@ -135,7 +152,7 @@ If any configured interface, local or remote, cannot be opened, the start fails 
 
 | Action | |
 | --- | --- |
-| `V2G/convert` | Convert a capture to `.trz`, optionally with a TLS key log. Runs without the extension started |
+| `V2G/convert` | Convert a capture to `.trz`, optionally with a TLS key log and CAN databases. With no database given, uses the saved **CAN Databases**. Runs without the extension started |
 
 From the CLI and Zelos AI, `V2G/list_interfaces`, `V2G/check_permissions`, `V2G/get_status` (per-interface capture and decoder counters) and `V2G/demo_capture_path` are also available. A capture that ends while running is logged and reported by `get_status`; when the last one ends, the extension logs the reason and exits with an error. Restart it to capture again.
 
@@ -147,10 +164,11 @@ uv run zelos-extension-v2g check                                  # probe permis
 uv run zelos-extension-v2g capture eth0 --tls-keylog keys.log     # capture, no app config
 uv run zelos-extension-v2g replay session.pcapng                  # stream a file to the agent once, paced
 uv run zelos-extension-v2g convert session.pcapng.gz              # write session.trz, no agent needed
+uv run zelos-extension-v2g convert session.pcapng --can-database bms.dbc   # decode its CAN frames too
 uv run zelos-extension-v2g --demo                                 # the bundled capture, on a loop until stopped
 ```
 
-`capture`, `replay` and `convert` take `--tls-keylog` and `--prefix`.
+`capture`, `replay` and `convert` take `--tls-keylog`, `--prefix`, `--can-database` (repeatable), `--can-cluster` and `--can-prefix`.
 
 ## Links
 
