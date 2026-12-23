@@ -21,7 +21,7 @@ from zelos_sdk.actions import ActionsRegistry, action
 
 from . import capture as capture_mod
 from . import decode, pkg
-from .constants import DEFAULT_CAN_PREFIX, DEFAULT_PREFIX
+from .constants import DEFAULT_CAN_PREFIX, DEFAULT_PREFIX, RESERVED_NAMES, name_error
 from .demo import DEMO_PCAP
 
 if TYPE_CHECKING:
@@ -186,7 +186,7 @@ def _saved() -> dict[str, Any]:
         "database_files": [str(path) for path in config.get("can_databases") or [] if path],
         "cluster": str(advanced.get("can_cluster") or ""),
         "tls_keylog": str(config.get("tls_keylog") or ""),
-        "prefix": str(advanced.get("prefix") or DEFAULT_PREFIX),
+        "prefix": str(advanced.get("prefix") or "").strip() or DEFAULT_PREFIX,
         "can_prefix": str(advanced.get("can_prefix") or DEFAULT_CAN_PREFIX),
     }
 
@@ -289,6 +289,9 @@ def convert(
         raise FileNotFoundError(f"Input file not found: {source}")
     supplied = [p for p in database_files or [] if p]
     saved = _saved()
+    # As live refuses it.
+    if error := name_error(saved["prefix"], "Prefix", RESERVED_NAMES, required=True):
+        raise decode.ConfigError(error)
     warnings = []
     if tls_keylog.strip() and not Path(tls_keylog.strip()).expanduser().is_file():
         warnings.append(

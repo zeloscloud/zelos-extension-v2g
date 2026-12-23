@@ -37,7 +37,7 @@ Decoding a file instead plays it once at the capture's pace, then the extension 
 zelos extensions start zeloscloud.zelos-extension-v2g --config '{"advanced": {"replay_pcap": "session.pcapng"}}'
 ```
 
-To turn a file into a `.trz` with the capture's own timestamps, run the **Convert** action or `uv run zelos-extension-v2g convert session.pcapng`. The Convert form opens with your saved CAN databases, ARXML cluster and TLS key log. The trace lands under your saved **Prefix** and **CAN Prefix**, as live data does. When the key log file is not there, the capture still converts and the result carries a warning.
+To turn a file into a `.trz` with the capture's own timestamps, run the **Convert** action or `uv run zelos-extension-v2g convert session.pcapng`. The Convert form opens with your saved CAN databases, ARXML cluster and TLS key log. The action writes the trace under your saved **Prefix** and **CAN Prefix**, as live data lands, and when its key log file is not there it still converts and returns a warning. The command takes `--prefix`, `--can-prefix` and `--tls-keylog` as given.
 
 ## Try it without hardware
 
