@@ -21,7 +21,7 @@ from zelos_sdk.actions import ActionsRegistry, action
 
 from . import capture as capture_mod
 from . import decode, pkg
-from .constants import DEFAULT_CAN_PREFIX
+from .constants import DEFAULT_CAN_PREFIX, DEFAULT_PREFIX
 from .demo import DEMO_PCAP
 
 if TYPE_CHECKING:
@@ -186,6 +186,7 @@ def _saved() -> dict[str, Any]:
         "database_files": [str(path) for path in config.get("can_databases") or [] if path],
         "cluster": str(advanced.get("can_cluster") or ""),
         "tls_keylog": str(config.get("tls_keylog") or ""),
+        "prefix": str(advanced.get("prefix") or DEFAULT_PREFIX),
         "can_prefix": str(advanced.get("can_prefix") or DEFAULT_CAN_PREFIX),
     }
 
@@ -276,9 +277,10 @@ def convert(
 ) -> dict[str, Any]:
     """Shares `converter.convert_pcap` with the `convert` CLI command. Failures
     raise: a standalone action's exit status is how the caller learns it failed.
-    A trace that was still written comes back with a `warning`: a capture cut
-    short, traffic lost or not decoded, or CAN frames none of which the
-    databases define."""
+    A trace that was still written comes back with a `warning`: a key log that
+    is not there, a capture cut short, traffic lost or not decoded, or CAN
+    frames none of which the databases define. Rows land under the saved
+    prefixes, as live."""
     from .converter import convert_pcap as _convert
     from .converter import is_truncated, resolve_output
 
@@ -287,9 +289,16 @@ def convert(
         raise FileNotFoundError(f"Input file not found: {source}")
     supplied = [p for p in database_files or [] if p]
     saved = _saved()
+    warnings = []
+    if tls_keylog.strip() and not Path(tls_keylog.strip()).expanduser().is_file():
+        warnings.append(
+            f"TLS key log file not found: {tls_keylog.strip()}. TLS sessions are not decrypted."
+        )
+        tls_keylog = ""
     v2g = decode.parse_v2g(
         tls_keylog,
         must_exist=True,
+        prefix=saved["prefix"],
         can_prefix=saved["can_prefix"],
         can_databases=supplied or saved["database_files"],
         can_cluster=cluster.strip() or ("" if supplied else saved["cluster"]),
@@ -298,7 +307,7 @@ def convert(
         source, Path(output_file).expanduser() if output_file.strip() else None, overwrite=force
     )
     try:
-        result = _convert(source, destination, v2g=v2g)
+        result = _convert(source, destination, v2g=v2g, prefix=saved["prefix"])
     except Exception as exc:
         if not is_truncated(exc):
             raise
@@ -306,9 +315,12 @@ def convert(
             "status": "truncated",
             "input_file": str(source),
             "output_file": str(destination),
-            "warning": f"{source.name} is incomplete: {exc.__cause__ or exc}",
+            "warning": " ".join(
+                [*warnings, f"{source.name} is incomplete: {exc.__cause__ or exc}"]
+            ),
         }
-    warnings = [result["message"]] if result["status"] == "warning" else []
+    if result["status"] == "warning":
+        warnings.append(result["message"])
     if v2g.can_databases and result["can_messages_received"] and not result["can_messages_decoded"]:
         warnings.append(
             f"No CAN frame matched the databases: {result['can_messages_received']} "

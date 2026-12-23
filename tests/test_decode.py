@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import gzip
 import inspect
+import json
 import shutil
 import struct
 from pathlib import Path
 
 import pytest
 
-from zelos_extension_v2g import actions, decode, pkg
+from zelos_extension_v2g import actions, converter, decode, pkg
 from zelos_extension_v2g import capture as capture_mod
 from zelos_extension_v2g.capture import CaptureSession, InterfaceConfig
 from zelos_extension_v2g.demo import DEMO_PCAP
@@ -79,6 +80,28 @@ class TestInstalledWheel:
         assert Path(result["output_file"]) == tmp_path / "cut.trz"
         assert "cut.pcap.gz is incomplete" in result["warning"]
         assert (tmp_path / "cut.trz").exists()
+
+    def test_convert_uses_the_saved_prefix_and_goes_on_without_a_missing_key_log(
+        self, tmp_path: Path, monkeypatch
+    ):
+        saved = tmp_path / "config.json"
+        saved.write_text(json.dumps({"advanced": {"prefix": "Charger"}}))
+        monkeypatch.setenv("ZELOS_CONFIG_PATH", str(saved))
+        prefixes = []
+        make_decoder = converter.make_decoder
+        monkeypatch.setattr(
+            converter,
+            "make_decoder",
+            lambda name, prefix, **kw: prefixes.append(prefix) or make_decoder(name, prefix, **kw),
+        )
+        pcap = Path(shutil.copy(DEMO_PCAP, tmp_path / DEMO_PCAP.name))
+
+        result = actions.convert(str(pcap), tls_keylog=str(tmp_path / "gone.log"))
+
+        assert (result["packets"], prefixes) == (155, ["Charger"])
+        assert result["warning"] == (
+            f"TLS key log file not found: {tmp_path / 'gone.log'}. TLS sessions are not decrypted."
+        )
 
     def test_can_frames_decode_with_a_database(self, tmp_path: Path, monkeypatch):
         monkeypatch.setenv("ZELOS_CONFIG_PATH", str(tmp_path / "no-config.json"))
