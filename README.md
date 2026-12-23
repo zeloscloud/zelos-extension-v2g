@@ -69,7 +69,7 @@ The charging link lands under the **Prefix** source (default `V2G`), one branch 
 
 ## CAN frames
 
-The CAN frames of a capture land under the **CAN Prefix** source (default `CAN`), one branch per CAN interface in the capture, named after the interface, else its index. The tree is the one the CAN extension writes:
+The CAN frames of a capture land under the **CAN Prefix** source (default `CAN`), one branch per CAN interface in the capture, named after the interface. A capture of every interface (`tcpdump -i any`) names them by number (`if4`), and a pcap, which names no interface, takes the file's name (`drive.pcap` gives `drive`). The tree is the one the CAN extension writes:
 
 | Event | One row per | Fields |
 | --- | --- | --- |

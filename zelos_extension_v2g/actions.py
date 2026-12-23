@@ -314,6 +314,12 @@ def convert(
             f"No CAN frame matched the databases: {result['can_messages_received']} "
             "frames written raw only."
         )
+    if result["can_frames_any_interface"]:
+        warnings.append(
+            f"{source.name} was captured on every interface at once and does not record which "
+            f"one each CAN frame came from: {result['can_frames_any_interface']} frames are "
+            "decoded as one bus. If it holds several buses, their messages are mixed."
+        )
     if warnings:
         result["warning"] = " ".join(warnings)
     return result

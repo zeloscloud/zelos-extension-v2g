@@ -52,6 +52,7 @@ COUNTERS = (
     "can_messages_decoded",
     "can_unknown_messages",
     "can_decode_errors",
+    "can_frames_any_interface",
 )
 
 #: Capture and decoder counters that, non-zero, mean traffic was lost or seen and not decoded.
