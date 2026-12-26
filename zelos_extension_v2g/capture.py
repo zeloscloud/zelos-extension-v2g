@@ -96,7 +96,8 @@ def trace_layout(prefix: str, capture: str) -> tuple[str, str]:
     Rows land at `<prefix>/<capture>/{packets,stats,slac,sdp,v2gtp,<Message>}`.
     Live capture, replay and conversion all take their names from here: the
     tree has one shape. CAN frames are not under it: they land on the CAN
-    source (`V2gConfig.can_prefix`) at `<interface>/{Frame,<Message>}`.
+    source (`V2gConfig.can_prefix`) at `<interface>/{Frame,<Message>}`, a
+    remote capture's at `<capture>/{Frame,<Message>}`.
     """
     return prefix, sanitize_capture_name(capture)
 

@@ -104,7 +104,7 @@ zelos extensions start zeloscloud.zelos-extension-v2g --config '{"advanced": {"r
 - each interface is a branch under **V2G**, named `<host>-<interface>` unless you name it
 - rows carry the remote kernel's timestamps; a lost link reconnects on its own and the capture resumes from there; `get_status` warns while it is down
 - **TLS Key Log File** is a file on the machine running the agent, followed as it grows, as for a local interface
-- a host's CAN frames land under the **CAN Prefix** source like a local interface's, one branch per interface name; **CAN Databases** are files on the machine running the agent
+- a host's CAN frames land under the **CAN Prefix** source, in a branch named as its **V2G** branch (`<host>-<interface>` unless you name it), so `can0` on two hosts is two branches; **CAN Databases** are files on the machine running the agent
 
 ## Granting capture rights
 
