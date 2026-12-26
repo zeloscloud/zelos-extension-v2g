@@ -25,7 +25,7 @@ from ..capture import (
     parse_interfaces,
     replay_pcap,
 )
-from ..constants import DEFAULT_PREFIX, RESERVED_NAMES, name_error
+from ..constants import DEFAULT_CAN_PREFIX, DEFAULT_PREFIX, RESERVED_NAMES, name_error
 from ..converter import capture_stem
 from ..decode import ConfigError, V2gConfig, parse_v2g
 from ..demo import DEMO_PCAP
@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 ADVANCED_DEFAULTS: dict[str, Any] = {
     "remote_devices": [],
     "prefix": DEFAULT_PREFIX,
+    "can_prefix": DEFAULT_CAN_PREFIX,
     "promiscuous": True,
     "demo": False,
     "log_level": "INFO",
@@ -207,30 +208,39 @@ def run_app_mode(demo_flag: bool, file: Path | None) -> None:
     demo = demo_flag or bool(advanced.get("demo"))
     replay = str(advanced.get("replay_pcap") or "").strip()
     interfaces: list[InterfaceConfig] = []
-    v2g = V2gConfig()
-    if demo:
-        ignored = [
-            title
-            for title, value in (
-                ("Interfaces", config.get("interfaces")),
-                ("Remote Devices", advanced.get("remote_devices")),
-                ("TLS Key Log File", config.get("tls_keylog")),
-                ("Replay PCAP File", replay),
+    can_prefix = advanced.get("can_prefix")
+    try:
+        if demo:
+            ignored = [
+                title
+                for title, value in (
+                    ("Interfaces", config.get("interfaces")),
+                    ("Remote Devices", advanced.get("remote_devices")),
+                    ("TLS Key Log File", config.get("tls_keylog")),
+                    ("CAN Databases", config.get("can_databases")),
+                    ("Replay PCAP File", replay),
+                )
+                if value
+            ]
+            logger.info(
+                "Demo: replaying the bundled capture until stopped%s",
+                f" ({', '.join(ignored)} ignored)" if ignored else "",
             )
-            if value
-        ]
-        logger.info(
-            "Demo: replaying the bundled capture until stopped%s",
-            f" ({', '.join(ignored)} ignored)" if ignored else "",
-        )
-        replay = str(DEMO_PCAP)
-    else:
-        try:
-            v2g = parse_v2g(config.get("tls_keylog"), must_exist=bool(replay))
+            replay = str(DEMO_PCAP)
+            v2g = parse_v2g(must_exist=False, prefix=prefix, can_prefix=can_prefix)
+        else:
+            v2g = parse_v2g(
+                config.get("tls_keylog"),
+                must_exist=bool(replay),
+                prefix=prefix,
+                can_prefix=can_prefix,
+                can_databases=config.get("can_databases"),
+                can_cluster=advanced.get("can_cluster"),
+            )
             if not replay:
                 interfaces = parse_interfaces(config)
-        except ConfigError as exc:
-            _fail(str(exc))
+    except ConfigError as exc:
+        _fail(str(exc))
     if not replay and not interfaces:
         _fail(
             "Nothing to do: no interfaces or remote devices are configured and no replay "
@@ -247,7 +257,7 @@ def run_app_mode(demo_flag: bool, file: Path | None) -> None:
         decode.require()
     except RuntimeError as exc:
         _fail(str(exc))
-    logger.info("Trace prefix: %s", prefix)
+    logger.info("Trace prefix: %s, CAN prefix: %s", prefix, v2g.can_prefix)
 
     if replay:
         logger.info("Replay mode: decoding %s (no capture handle is opened)", replay)

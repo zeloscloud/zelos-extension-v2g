@@ -9,7 +9,7 @@ this extension is the configuration, actions and CLI around it.
 | Path | Role |
 |------|------|
 | `main.py` | Entry point: app mode (no subcommand) and the CLI group. Re-exports `ACTION_PREFIX`. |
-| `decode.py` | The one seam onto the V2G decoder: `V2gConfig.kwargs()`, the counter names, `require()`. |
+| `decode.py` | The one seam onto the V2G and CAN decoders: `V2gConfig.kwargs()`, the counter names, `require()`. |
 | `capture.py` | `trace_layout`, `parse_interfaces` (local and remote), `CaptureSession`, `make_decoder`, `replay_pcap`, permission probe and remediation text. |
 | `converter.py` | `convert_pcap`: capture file to `.trz`, own namespace, no agent. |
 | `actions.py` | The `V2G/*` actions, all read-only free functions. |
@@ -24,8 +24,12 @@ this extension is the configuration, actions and CLI around it.
   A decode bug is fixed there; this repo then moves its exact pin.
 - **One tree shape.** `capture.trace_layout(prefix, capture)` returns the trace source and the
   event-name prefix. Live capture, replay and conversion all call it; nothing else builds a name.
-- **One set of decoder keywords.** `decode.V2gConfig.kwargs()` is the only place `v2g` and
-  `tls_keylog` are spelled.
+- **CAN has its own source.** A capture's CAN frames always go to the `V2gConfig.can_prefix`
+  source (default `CAN`) at `<interface>/Frame` and, with databases, `<interface>/<Message>`:
+  live capture (local and remote), replay and conversion alike.
+- **One set of decoder keywords.** `decode.V2gConfig.kwargs()` is the only place `v2g`,
+  `tls_keylog`, `can_databases` and `can_cluster` are spelled. The CAN source is `capture.py`'s:
+  `can_source_name` in `capture_kwargs`, `can_source` in `ssh_kwargs` and `make_decoder`.
 - **Local live rows never pass through this process.** `PacketCapture` supervises the capture helper,
   which streams to the agent itself. `--file` under `capture` records only the extension's log.
 - **Remote devices decode here.** `advanced.remote_devices` is `zelos-packet`'s section: its schema
