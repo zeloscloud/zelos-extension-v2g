@@ -23,7 +23,9 @@ class InterfaceNotFoundError(ValueError):
 
 
 class FakeMetrics(SimpleNamespace):
-    v2g_tls_decrypted = 0  # the attribute `decode.supported()` probes for
+    # The attributes `decode.supported()` probes for.
+    v2g_tls_decrypted = 0
+    can_messages_decoded = 0
 
 
 class FakeCapture:
@@ -62,6 +64,9 @@ class FakeCapture:
         filter=None,
         v2g=False,
         tls_keylog=None,
+        can_source_name=None,
+        can_databases=None,
+        can_cluster=None,
     ):
         self.kwargs = {k: v for k, v in locals().items() if k != "self"}
         self.started = self.stopped = False
@@ -123,6 +128,9 @@ class FakeSshCapture:
         scl=None,
         v2g=False,
         tls_keylog=None,
+        can_source=None,
+        can_databases=None,
+        can_cluster=None,
     ):
         self.kwargs = {k: v for k, v in locals().items() if k != "self"}
         self.started = self.stopped = False
@@ -178,6 +186,9 @@ class FakeDecoder:
         goose_source=None,
         v2g=False,
         tls_keylog=None,
+        can_source=None,
+        can_databases=None,
+        can_cluster=None,
     ):
         self.kwargs = {k: v for k, v in locals().items() if k != "self"}
         self.flushed = False

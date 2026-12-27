@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 from zelos_packet.remote_devices import RemoteInterface
@@ -28,6 +30,7 @@ def test_actions_register_under_their_bare_names_and_flags_are_pinned():
         "check_permissions": (True, True),
         "get_status": (True, True),
         "convert": (True, False),
+        "convert_defaults": (True, True),
         "demo_capture_path": (True, True),
     }
     assert actions.demo_capture_path()["path"] == str(DEMO_PCAP)
@@ -112,6 +115,27 @@ def test_list_interfaces_and_auto_config_follow_the_form_contracts(fake_packet):
         {"value": "lo0", "detail": "up · loopback · 127.0.0.1"},
     ]
     assert actions.auto_config()["config"] == {"interfaces": [{"interface": "en0"}]}
+
+
+def test_convert_defaults_are_the_saved_settings(tmp_path: Path, monkeypatch):
+    saved = tmp_path / "config.json"
+    monkeypatch.setenv("ZELOS_CONFIG_PATH", str(saved))
+    assert actions.convert_defaults() == {"database_files": [], "cluster": "", "tls_keylog": ""}
+
+    saved.write_text(
+        json.dumps(
+            {
+                "tls_keylog": "keys.log",
+                "can_databases": ["bms.dbc", "bus.arxml"],
+                "advanced": {"can_cluster": "Powertrain"},
+            }
+        )
+    )
+    assert actions.convert_defaults(input_file="run.pcap") == {
+        "database_files": ["bms.dbc", "bus.arxml"],
+        "cluster": "Powertrain",
+        "tls_keylog": "keys.log",
+    }
 
 
 def test_check_permissions_without_the_package_still_carries_remediation(monkeypatch):

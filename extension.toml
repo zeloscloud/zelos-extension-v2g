@@ -29,6 +29,14 @@ targets = ["linux-x86_64", "linux-aarch64", "darwin-arm64", "windows-x86_64"]
 [agent.stop]
 grace_seconds = 15
 
+[[agent.converters]]
+id = "v2g"
+name = "V2G session"
+description = "Decode ISO 15118 and DIN 70121 charging sessions"
+files = [".pcap", ".pcapng", ".pcap.gz", ".pcapng.gz", ".pcap.zst", ".pcapng.zst"]
+action = "convert"
+defaults = "convert_defaults"
+
 # `config.json` ships so a fresh install has sane defaults before the app writes
 # its own. The demo capture is inside the package directory already; naming it
 # makes the packaging test fail if it goes missing.

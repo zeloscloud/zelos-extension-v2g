@@ -56,6 +56,7 @@ class TestAppMode:
         assert FakeCapture.instances == []
         [decoder] = FakeDecoder.instances
         assert (decoder.kwargs["name"], decoder.kwargs["source"].name) == ("v2g-demo", "V2G")
+        assert decoder.kwargs["can_source"].name == "CAN"
         assert decoder.kwargs["tls_keylog"] is None
 
     def test_replay_ignores_interfaces_and_takes_the_key_log(self, app_config):
@@ -73,10 +74,13 @@ class TestAppMode:
 
     def test_live_settings_reach_every_capture(self, app_config, tmp_path: Path):
         keys = tmp_path / "not-written-yet.log"
+        dbc = tmp_path / "bms.dbc"
+        dbc.touch()
         app_config.update(
             interfaces=[{"interface": "en0"}, {"interface": "en1", "name": "charger"}],
             tls_keylog=str(keys),
-            advanced={"prefix": "Bench", "promiscuous": False},
+            can_databases=[str(dbc)],
+            advanced={"prefix": "Bench", "can_prefix": "Bus", "promiscuous": False},
         )
         app.run_app_mode(False, None)
         assert [(c.kwargs["source_name"], c.kwargs["name"]) for c in FakeCapture.instances] == [
@@ -86,6 +90,8 @@ class TestAppMode:
         for capture in FakeCapture.instances:
             assert capture.kwargs["v2g"] is True
             assert capture.kwargs["tls_keylog"] == str(keys.resolve())
+            assert capture.kwargs["can_source_name"] == "Bus"
+            assert capture.kwargs["can_databases"] == [str(dbc.resolve())]
             assert capture.kwargs["promiscuous"] is False
             assert capture.kwargs["snaplen"] == 0
             # No filter, and the package's own agent exclusion.
@@ -95,11 +101,14 @@ class TestAppMode:
 
     def test_a_remote_device_captures_beside_a_local_interface(self, app_config, tmp_path: Path):
         keys = tmp_path / "keys.log"
+        dbc = tmp_path / "bms.dbc"
+        dbc.touch()
         host = {"remote_host": "edge-1", "sudo": True, "interfaces": [{"interface": "eth0"}]}
         app_config.update(
             interfaces=[{"interface": "en0"}],
             tls_keylog=str(keys),
-            advanced={"prefix": "Bench", "remote_devices": [host]},
+            can_databases=[str(dbc)],
+            advanced={"prefix": "Bench", "can_prefix": "Bus", "remote_devices": [host]},
         )
         app.run_app_mode(False, None)
         [local], [remote] = FakeCapture.instances, FakeSshCapture.instances
@@ -109,6 +118,9 @@ class TestAppMode:
         # Decoded in this process, into the prefix source, with the local capture's V2G settings.
         assert (kwargs["source"].name, kwargs["name"]) == ("Bench", "edge-1-eth0")
         assert (kwargs["v2g"], kwargs["tls_keylog"]) == (True, str(keys.resolve()))
+        # CAN frames onto the CAN prefix source, as the local capture's by name.
+        assert kwargs["can_source"].name == local.kwargs["can_source_name"] == "Bus"
+        assert kwargs["can_databases"] == local.kwargs["can_databases"] == [str(dbc.resolve())]
 
     @pytest.mark.parametrize(
         ("host", "interface", "reason"),

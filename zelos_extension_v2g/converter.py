@@ -13,6 +13,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from . import pkg
 from .capture import make_decoder
 from .constants import DEFAULT_PREFIX
 from .decode import V2gConfig, counters, health
@@ -72,7 +73,9 @@ def convert_pcap(
 
     Rows keep the capture's own timestamps. No agent, no `zelos_sdk.init()`. A
     failed decode removes the partial file: a stub .trz would look exactly like
-    a successful conversion of an empty capture.
+    a successful conversion of an empty capture. A compressed file that stops
+    decoding part-way keeps the trace of every packet before the damage and
+    raises `zelos_packet.CaptureTruncatedError` naming it.
 
     Raises:
         FileNotFoundError: the input does not exist.
@@ -98,7 +101,11 @@ def convert_pcap(
     except KeyboardInterrupt:
         logger.error("Aborted; partial trace kept: %s", destination)
         raise
-    except BaseException:
+    except BaseException as exc:
+        if is_truncated(exc):
+            # Every packet before the damage is in the trace: keep it, and still fail.
+            logger.error("%s is incomplete; partial trace kept: %s", source.name, destination)
+            raise type(exc)(f"{exc}. Partial trace: {destination}") from exc
         destination.unlink(missing_ok=True)
         logger.error("Conversion of %s failed; removed partial %s", source.name, destination)
         raise
@@ -111,3 +118,9 @@ def convert_pcap(
         "packets": packets,
         **decoded,
     }
+
+
+def is_truncated(exc: BaseException) -> bool:
+    """zelos-packet raises `CaptureTruncatedError` for a compressed capture that
+    stopped decoding part-way, after flushing every packet before it."""
+    return isinstance(exc, pkg.module().CaptureTruncatedError)
