@@ -17,8 +17,8 @@ from typing import Any
 from . import pkg
 from .constants import DEFAULT_CAN_PREFIX, DEFAULT_PREFIX, name_error
 
-#: First zelos-packet release that decodes ISO 15118-20 and TLS sessions.
-MIN_PACKET_VERSION = "0.0.7"
+#: First zelos-packet release with every decoder used here: V2G, TLS sessions, CAN.
+MIN_PACKET_VERSION = "0.1.4a3"
 
 #: `zelos_packet.Metrics` attributes only a package with every decoder used here has.
 _PROBES = ("v2g_tls_decrypted", "can_messages_decoded")

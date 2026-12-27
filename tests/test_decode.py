@@ -24,7 +24,7 @@ class TestRequire:
     def test_a_package_without_the_decoder_is_refused_by_version(self, fake_packet, monkeypatch):
         monkeypatch.delattr(fake_packet.Metrics, "v2g_tls_decrypted")
         monkeypatch.setattr(decode, "installed_version", lambda: "0.0.6")
-        with pytest.raises(RuntimeError, match=r"needs zelos-packet>=0\.0\.7; installed 0\.0\.6"):
+        with pytest.raises(RuntimeError, match=r"needs zelos-packet>=0\.1\.4a3; installed 0\.0\.6"):
             CaptureSession(InterfaceConfig("en0", "en0"), "V2G").start()
         assert FakeCapture.instances == []
 
